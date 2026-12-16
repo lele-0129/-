@@ -1,0 +1,40 @@
+#include <windows.h>
+
+#define IDI_APP 1
+
+// 应用图标
+IDI_APP ICON "app.ico"
+
+// 注意：不要在 .rc 里再嵌入 RT_MANIFEST。
+// Visual Studio 链接器会自动生成 manifest；重复嵌入会导致 CVT110 资源重复、LNK112。
+// 高 DPI 支持已在 main.cpp 中通过 SetProcessDPIAware() 处理。
+
+// 版本信息：资源管理器里查看 exe 属性能看到
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION    1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK  0x3fL
+ FILEFLAGS      0
+ FILEOS         VOS__WINDOWS32
+ FILETYPE       VFT_APP
+ FILESUBTYPE    0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName",      "Data Structures Course"
+            VALUE "FileDescription",  "彩球排序桌面应用"
+            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "InternalName",     "BallSortApp"
+            VALUE "LegalCopyright",   "Copyright (C) 2026"
+            VALUE "OriginalFilename", "彩球排序.exe"
+            VALUE "ProductName",      "彩球排序"
+            VALUE "ProductVersion",   "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END
