@@ -14,6 +14,9 @@
 using namespace Gdiplus;
 using namespace BallSortAppConfig;
 
+// constexpr：两处都要用同一组窗口样式位标志，提取成常量避免重复书写。
+constexpr DWORD kWindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+
 // 构造函数初始化列表：对象创建时就初始化成员，比在函数体内赋值更早。
 BallSortApp::BallSortApp(HINSTANCE instance)
     : m_instance(instance),
@@ -47,7 +50,7 @@ int BallSortApp::Run(int showCommand) {
         return 0;
     }
 
-    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    const DWORD style = kWindowStyle;
     RECT windowRect{0, 0, kWindowW, kWindowH};
     AdjustWindowRectEx(&windowRect, style, FALSE, 0);
 
@@ -101,42 +104,41 @@ LRESULT BallSortApp::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARA
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
         RECT minimum{0, 0, 900, 620};
-        AdjustWindowRectEx(&minimum, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                           FALSE, 0);
+        AdjustWindowRectEx(&minimum, kWindowStyle, FALSE, 0);
         info->ptMinTrackSize.x = minimum.right - minimum.left;
         info->ptMinTrackSize.y = minimum.bottom - minimum.top;
         return 0;
     }
 
-    case WM_SIZE:
+    case WM_SIZE: // 窗口尺寸变化：重算试管和按钮的位置
         OnSize(LOWORD(lParam), HIWORD(lParam));
         return 0;
 
-    case WM_PAINT:
+    case WM_PAINT: // 系统要求重绘：使用双缓冲绘制整个界面
         OnPaint();
         return 0;
 
-    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDOWN: // 左键按下：选球或触发按钮
         OnLButtonDown(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
         return 0;
 
-    case WM_MOUSEMOVE:
+    case WM_MOUSEMOVE: // 鼠标移动：更新悬停高亮和拖动位置
         OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
         return 0;
 
-    case WM_LBUTTONUP:
+    case WM_LBUTTONUP: // 左键松开：完成按钮点击或拖动放置
         OnLButtonUp(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
         return 0;
 
-    case WM_KEYDOWN:
+    case WM_KEYDOWN: // 键盘按下：处理快捷键
         OnKeyDown(wParam);
         return 0;
 
-    case WM_TIMER:
+    case WM_TIMER: // 定时器：推进飞行动画
         OnTimer(wParam);
         return 0;
 
-    case WM_DESTROY:
+    case WM_DESTROY: // 窗口关闭：停止定时器并退出消息循环
         KillTimer(hwnd, kAnimTimer);
         PostQuitMessage(0);
         return 0;
@@ -146,6 +148,7 @@ LRESULT BallSortApp::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPARA
     }
 }
 
+// 功能：窗口尺寸变化时保存客户区大小、重算布局，并标记需要重绘。
 void BallSortApp::OnSize(int width, int height) {
     if (width <= 0 || height <= 0) return;
     m_clientW = width;
@@ -154,6 +157,9 @@ void BallSortApp::OnSize(int width, int height) {
     InvalidateRect(m_hwnd, nullptr, FALSE); // 标记需要重画
 }
 
+// 功能：按窗口宽度给每根试管计算矩形位置。
+// 算法：先均匀分配间距；间距不足 12 像素时改为缩窄试管，最后整体居中。
+// 数据结构：vector<RectF> 保存所有试管的矩形，元素个数由当前难度决定。
 void BallSortApp::ComputeLayout() {
     const int count = std::max(1, m_board.TubeCount());
     const float margin = 46.0f;
@@ -184,6 +190,7 @@ void BallSortApp::ComputeLayout() {
     RebuildButtons();
 }
 
+// 功能：重建按钮列表。数据结构：vector<Button> 保存所有按钮，id 用于事件分发。
 void BallSortApp::RebuildButtons() {
     const float y = 178.0f;
     const float h = 44.0f;
@@ -209,6 +216,7 @@ int BallSortApp::HitTestButton(int x, int y) const {
     return -1;
 }
 
+// 功能：判断鼠标落在哪根试管上。算法：线性扫描 vector<RectF>，命中范围比试管四周略放宽。
 int BallSortApp::HitTestTube(int x, int y) const {
     for (int i = 0; i < static_cast<int>(m_tubeRects.size()); ++i) {
         const RectF& r = m_tubeRects[i];
@@ -248,6 +256,7 @@ void BallSortApp::NewGame(BallSort::Difficulty difficulty) {
     if (m_hwnd) InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
+// 功能：把棋盘恢复到本局开局快照 m_initialBoard，清空撤销栈与提示状态。
 void BallSortApp::Restart() {
     m_board.Reset(m_initialBoard);
     m_undoStack.clear();
@@ -278,6 +287,7 @@ void BallSortApp::Undo() {
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
+// 功能：调用规则层的启发式算法取一步提示，高亮约 3.2 秒并写出提示文字。
 void BallSortApp::Hint() {
     if (m_won) return;
 
@@ -298,6 +308,7 @@ void BallSortApp::Hint() {
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
+// 功能：执行一次移动。算法：先在撤销栈（deque 当栈用）保存快照，再改棋盘、计步并触发飞行动画。
 void BallSortApp::TryMove(int from, int to) {
     if (m_won || !m_board.CanMove(from, to)) {
         m_status = L"不能移动：起点必须非空，目标管只要没满就可以放。";
@@ -443,6 +454,7 @@ void BallSortApp::OnLButtonUp(int x, int y) {
     }
 }
 
+// 功能：快捷键处理。Ctrl+Z 撤销 / Ctrl+N 新局 / R 重开 / H 提示 / Esc 取消选择。
 void BallSortApp::OnKeyDown(WPARAM key) {
     const bool control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
 
@@ -462,6 +474,8 @@ void BallSortApp::OnKeyDown(WPARAM key) {
     }
 }
 
+// 功能：动画播完后清空 vector<FlyingBall> 并停止定时器。
+// 算法：总时长 = 最大延迟 + 动画时长 + 缓冲，超过就认为动画结束。
 void BallSortApp::OnTimer(WPARAM timerId) {
     if (timerId != kAnimTimer) return;
 
