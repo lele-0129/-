@@ -20,13 +20,14 @@ const std::vector<COLORREF>& Palette() {
         RGB(30, 120, 255),  // 2 蓝
         RGB(40, 190, 80),   // 3 绿
         RGB(165, 80, 220),  // 4 紫
-        RGB(40, 40, 46),    // 5 黑（深灰黑，纯黑看不出高光）
+        RGB(40, 40, 46),    // 5 黑
         RGB(255, 140, 30),  // 6 橙（困难难度使用）
         RGB(0, 205, 200)    // 7 青（困难难度使用）
     };
     return colors;
 }
 
+// 功能：把颜色编号转成中文名，供提示文字使用。
 // const wchar_t*：指向宽字符串常量的指针；返回值不需要被修改。
 const wchar_t* ColorName(int colorIndex) {
     static const wchar_t* names[] = {
@@ -46,6 +47,7 @@ Color Lighten(COLORREF color, int amount) {
                  static_cast<BYTE>(std::min(255, GetBValue(color) + amount)));
 }
 
+// 算法：把颜色三个分量各乘以系数，再转成 BYTE（0~255），得到变暗的颜色。
 Color Darken(COLORREF color, double factor) {
     return Color(255,
                  static_cast<BYTE>(GetRValue(color) * factor),
