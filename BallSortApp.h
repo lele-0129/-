@@ -89,11 +89,13 @@ private:
     int m_hoverButton = -1;   // 鼠标悬停的按钮
     int m_pressedButton = -1; // 被按下但还没松开的按钮
 
+    // 拖动状态：起点编号、是否正在拖、按下时的坐标、当前鼠标坐标。
     int m_dragSource = -1;
     bool m_dragging = false;
     POINT m_dragStart{0, 0};
     Gdiplus::PointF m_mousePos{0, 0};
 
+    // 一对 int 表示一步提示的起点和终点，-1 表示没有提示。
     int m_hintFrom = -1;
     int m_hintTo = -1;
     ULONGLONG m_hintUntil = 0; // 提示高亮到期时间
