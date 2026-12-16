@@ -43,6 +43,7 @@ void BallSortApp::DrawBackground(Graphics& g) {
     }
 }
 
+// 功能：绘制标题、步数卡片和目标文字；用 RectF 指定每块文字区域。
 void BallSortApp::DrawHeader(Graphics& g) {
     UiDraw::DrawLabel(g, L"彩球排序", RectF(54, 56, 420, 64), 40,
                       Color(255, 244, 248, 255), true);
@@ -99,6 +100,7 @@ void BallSortApp::DrawButtons(Graphics& g) {
     }
 }
 
+// 功能：绘制单根试管和管内彩球。数据结构：vector<int> 从管底到管口存放颜色编号。
 void BallSortApp::DrawTube(Graphics& g, int index, bool selected, bool validTarget,
                            bool hovered, bool hintSource, bool hintTarget) {
     const RectF& rect = m_tubeRects[index];
@@ -145,6 +147,8 @@ void BallSortApp::DrawTube(Graphics& g, int index, bool selected, bool validTarg
     }
 }
 
+// 功能：绘制试管面板与一步提示箭头。
+// 算法：遍历 vector<RectF> 逐管绘制，再用三次贝塞尔曲线连接提示起点和终点。
 void BallSortApp::DrawTubes(Graphics& g) {
     UiDraw::FillRounded(g, RectF(30.0f, 246.0f, m_clientW - 60.0f, 306.0f), 20.0f,
                         Color(235, 24, 34, 55), Color(245, 11, 17, 31), Color(90, 55, 72, 105));
@@ -190,6 +194,8 @@ void BallSortApp::DrawTubes(Graphics& g) {
     DrawDragAndAnimation(g);
 }
 
+// 功能：绘制拖动时跟随鼠标的球，以及移动成功后的抛物线动画。
+// 算法：用进度 t 做线性插值，pow 实现缓出，sin 生成弧线高度。
 void BallSortApp::DrawDragAndAnimation(Graphics& g) {
     // 拖动时画一条虚线和跟随鼠标的那一颗球。
     if (m_dragging && m_dragSource >= 0) {
@@ -223,6 +229,7 @@ void BallSortApp::DrawDragAndAnimation(Graphics& g) {
     }
 }
 
+// 功能：绘制底部状态栏和操作规则说明。
 void BallSortApp::DrawFooter(Graphics& g) {
     UiDraw::FillRounded(g, RectF(54.0f, m_clientH - 126.0f, m_clientW - 108.0f, 50.0f), 14.0f,
                         Color(255, 20, 29, 49), Color(255, 11, 17, 31), Color(90, 65, 82, 120));
@@ -238,6 +245,7 @@ void BallSortApp::DrawFooter(Graphics& g) {
                       StringAlignmentCenter, StringAlignmentCenter);
 }
 
+// 功能：胜利时绘制半透明遮罩、装饰球、文案和“再来一局”按钮。
 void BallSortApp::DrawWinOverlay(Graphics& g) {
     RectF whole(0, 0, static_cast<REAL>(m_clientW), static_cast<REAL>(m_clientH));
     SolidBrush shade(Color(165, 3, 6, 15));
