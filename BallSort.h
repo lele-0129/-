@@ -44,6 +44,7 @@ public:
 
     void Reset(const Tubes& tubes) { tubes_ = tubes; }
 
+    // 返回引用而不是副本：外部可以直接读写棋盘；const 版本只供只读访问。
     Tubes& Data() { return tubes_; }
     const Tubes& Data() const { return tubes_; }
 
