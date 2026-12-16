@@ -63,6 +63,7 @@ void Scramble(Board::Tubes& tubes, int steps, std::mt19937& rng) {
 
 } // namespace
 
+// 功能：读取某根试管的球数。算法：先做索引边界检查，越界返回 0，防止数组越界。
 int Board::Count(int index) const {
     if (index < 0 || index >= static_cast<int>(tubes_.size())) return 0;
     return static_cast<int>(tubes_[index].size());
@@ -102,6 +103,8 @@ bool Board::Move(int from, int to, MoveInfo& performed) {
     return true;
 }
 
+// 功能：判断是否通关。数据结构：vector<vector<int>> 逐管遍历；
+// 算法：空管跳过，非空管必须“装满且每颗都和第一颗同色”，否则失败。
 bool Board::IsSolved() const {
     for (const auto& tube : tubes_) {
         if (tube.empty()) continue;
@@ -116,8 +119,8 @@ bool Board::IsSolved() const {
 
 namespace {
 
-// 过滤“太简单”的局面：不允许出现只有 1 颗球的试管。
-// 范围 for（const auto&）：只读遍历每根试管，不复制元素。
+// 功能：检查有没有只剩 1 颗球的试管，用来过滤过于简单的局面。
+// 数据结构：board.Data() 返回 vector<vector<int>>；范围 for（const auto&）只读遍历，不复制元素。
 bool HasSingleBallTube(const Board& board) {
     for (const auto& tube : board.Data()) {
         if (tube.size() == 1) return true;
@@ -186,11 +189,13 @@ Board CreateSolvableBoard(Difficulty difficulty, std::mt19937& rng) {
     // 期望至少这么多的试管是“多色混合”的，避免开局一眼就能看出解法。
     const int minMixed = std::max(2, config.colors - 1);
 
+    // 保存第一个“有解且无单球管”的候选，作为 60 次尝试都失败时的兜底。
     Board fallback;
     bool hasFallback = false;
 
     // 多次生成并筛选：有解 + 无单球管 + 混合管足够多。
     for (int attempt = 0; attempt < 60; ++attempt) {
+        // 每次尝试都从“有序模板”复制一份再打乱，保证模板不被破坏。
         Board candidate(ordered);
         Scramble(candidate.Data(), config.scrambleSteps, rng);
 
@@ -213,8 +218,10 @@ Board CreateSolvableBoard(Difficulty difficulty, std::mt19937& rng) {
     return board;
 }
 
-// 启发式评分：给每个合法移动打分，取分数最高的一步作为提示。
+// 功能：给出一步提示。算法：穷举所有 (起点,终点) 组合，按启发式评分选最高分。
+// 返回值用 vector<int> 存放 {from, to}；空 vector 表示当前没有可用走法。
 std::vector<int> FindHintMove(const Board& board) {
+    // 局部 struct：临时记录一个候选走法的起点、终点和分数。
     struct Candidate {
         int from = -1;
         int to = -1;
@@ -236,12 +243,8 @@ std::vector<int> FindHintMove(const Board& board) {
             const bool sameColor = !target.empty() && target.back() == color;
 
             // 每次只移动 1 颗球；不同色也能放，但提示优先选同色合并。
-            int score = 2;
-            if (sameColor) {
-                score += 30;
-            } else {
-                score -= 6;
-            }
+            // 条件表达式 ?:：sameColor 为真加 30 分，否则扣 6 分。
+            int score = 2 + (sameColor ? 30 : -6);
 
             if (source.size() == 1) {
                 score += 25; // 搬走最后一颗，能空出一根管
