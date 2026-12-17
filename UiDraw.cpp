@@ -30,7 +30,7 @@ const std::vector<COLORREF>& Palette() {
 // 功能：把颜色编号转成中文名，供提示文字使用。
 // const wchar_t*：指向宽字符串常量的指针；返回值不需要被修改。
 const wchar_t* ColorName(int colorIndex) {
-    static const wchar_t* names[] = {
+    static const wchar_t* names[] = { // 静态数组存中文名，颜色编号当数组下标
         L"红", L"黄", L"蓝", L"绿", L"紫", L"黑", L"橙", L"青"
     };
     const int count = static_cast<int>(Palette().size());
