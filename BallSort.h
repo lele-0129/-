@@ -2,6 +2,7 @@
 
 // BallSort.h：声明棋盘数据、移动规则、难度与关卡生成接口，不依赖任何界面代码。
 
+#include <cstddef>
 #include <deque>
 #include <random>
 #include <string>
@@ -22,22 +23,19 @@ enum class Difficulty {
     Hard = 2    // 8 色 + 1 空管 = 9 管
 };
 
-// 一次实际发生的移动。当前规则下 count 恒为 1。
-// 注意：不要命名为 Move，否则会和 Board::Move 同名，在部分编译器下发生名字解析冲突。
-// struct：把一次移动的三个数据打包成一个小对象。
+// 一次实际发生的移动：from/to/count 打包成 struct，当前 count 恒为 1。
+// 名字不能叫 Move，否则会和 Board::Move 冲突。
 struct MoveInfo {
     int from = -1;
     int to = -1;
     int count = 0;
 };
 
-// Board 只负责“数据”和“规则”，不关心怎么画。
-// 用 vector<vector<int>> 表示试管：外层是试管编号，内层从管底到管口存放颜色编号。
-// class：用 private 把数据藏起来，外部只能通过 public 函数操作棋盘。
+// Board 用 vector<vector<int>> 存棋盘，只负责数据和规则，不负责绘制。
+// class 用 private 封装数据，外部只能通过 public 函数操作。
 class Board {
 public:
-    // using 类型别名：给嵌套 vector 起短名字；外层是试管，内层从管底到管口存颜色编号。
-    using Tubes = std::vector<std::vector<int>>;
+    using Tubes = std::vector<std::vector<int>>; // 外层是试管编号，内层从管底到管口存颜色编号
 
     Board() = default;
     explicit Board(Tubes tubes) : tubes_(std::move(tubes)) {}
@@ -52,7 +50,7 @@ public:
     int Count(int index) const;
     bool IsEmpty(int index) const { return Count(index) == 0; }
 
-    // 管口连续同色球的数量。当前规则虽然不再按组移动，保留该工具便于扩展。
+    // 管口连续同色球的数量，供规则扩展使用。
     // static 成员函数：属于类本身，不用创建对象就能调用。
     static int TopGroupSize(const std::vector<int>& tube);
 
@@ -81,15 +79,14 @@ struct LevelConfig {
 LevelConfig GetLevelConfig(Difficulty difficulty);
 std::wstring DifficultyName(Difficulty difficulty);
 
-// 生成保证有解的局面。
-// 思路：从“已经整理好”的局面出发，不断执行“合法正向移动的逆操作”。
-// 因此把生成过程倒过来播放，就一定能复原到初始的有序状态。
-// std::mt19937&：随机数引擎以引用传入，函数内部会推进它的状态。
+// 功能：生成保证有解的开局；倒放逆向移动即可复原有序状态。
 Board CreateSolvableBoard(Difficulty difficulty, std::mt19937& rng);
 
-// 启发式提示：返回 {from, to}；若没有合适移动则返回空 vector。
-// 提示优先选择能合并同色球、清空试管或装满试管的一步。
-// const Board&：只读引用，避免复制整个棋盘。
+// 功能：用加权 A* 搜索完整通关路径；每两个 int 表示一步，找不到返回空 vector。
+// maxStates 限制节点数；const Board& 是只读引用。
+std::vector<int> FindSolutionPath(const Board& board, std::size_t maxStates = 20000);
+
+// 返回完整通关路径的第一步 {from, to}；找不到返回空 vector。
 std::vector<int> FindHintMove(const Board& board);
 
 } // namespace BallSort
