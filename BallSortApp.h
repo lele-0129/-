@@ -99,6 +99,8 @@ private:
     int m_hintFrom = -1;
     int m_hintTo = -1;
     ULONGLONG m_hintUntil = 0; // 提示高亮到期时间
+    // 完整通关路径：每两个数表示一步 (from, to)；玩家走对一步就消耗一步。
+    std::vector<int> m_hintPlan;
 
     float m_ballD = 48.0f;
     float m_tubeH = 230.0f;
