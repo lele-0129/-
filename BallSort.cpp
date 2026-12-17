@@ -3,22 +3,24 @@
 // BallSort.cpp：实现移动合法性、胜利判定、保证有解的关卡生成和一步提示。
 
 #include <algorithm>
+#include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace BallSort {
 // 匿名 namespace：里面的辅助函数只在当前 .cpp 内可见，不污染全局。
 namespace {
 
-// struct：把一次移动的三个数据打包成一个小对象。
-// 乱序时使用的“逆向移动”：从 from 管取出 count 颗球放到 to 管。
-// 它必须满足：从新局面执行 to -> from 是一次合法的正向移动。
+// 乱序时的一步逆向移动：从 from 管取 count 颗球放到 to 管。
+// struct 把三个相关数据打包成一个小对象。
 struct ReverseMove {
     int from = -1;
     int to = -1;
     int count = 0;
 };
 
-// tubes 是非 const 引用：直接修改传入的棋盘；move 是 const 引用：只读。
+// 功能：执行一步逆向移动；vector 的 back/pop_back/push_back 就是栈操作。
 void ApplyReverseMove(Board::Tubes& tubes, const ReverseMove& move) {
     for (int i = 0; i < move.count; ++i) {
         const int color = tubes[move.from].back();
@@ -33,7 +35,7 @@ void Scramble(Board::Tubes& tubes, int steps, std::mt19937& rng) {
     ReverseMove last{-1, -1, 0};
 
     for (int step = 0; step < steps; ++step) {
-        std::vector<ReverseMove> candidates;
+        std::vector<ReverseMove> candidates; // 动态数组收集本轮所有合法走法
 
         // 正向规则：每次从 from 取 1 颗球放到任意未满的 to 管。
         // 逆向只需要：from 非空、to 未满，并避免立刻撤销上一步。
@@ -90,7 +92,7 @@ bool Board::CanMove(int from, int to) const {
     return tubes_[to].size() < kBallCapacity;
 }
 
-// vector 的 pop_back()/push_back()：像栈一样取出球、压入球。
+// 功能：执行一次合法移动；vector 的 back/pop_back/push_back 是栈操作。
 bool Board::Move(int from, int to, MoveInfo& performed) {
     if (!CanMove(from, to)) return false;
 
@@ -103,8 +105,7 @@ bool Board::Move(int from, int to, MoveInfo& performed) {
     return true;
 }
 
-// 功能：判断是否通关。数据结构：vector<vector<int>> 逐管遍历；
-// 算法：空管跳过，非空管必须“装满且每颗都和第一颗同色”，否则失败。
+// 功能：判断是否通关。算法：非空管必须装满且每颗都和第一颗同色。
 bool Board::IsSolved() const {
     for (const auto& tube : tubes_) {
         if (tube.empty()) continue;
@@ -119,8 +120,7 @@ bool Board::IsSolved() const {
 
 namespace {
 
-// 功能：检查有没有只剩 1 颗球的试管，用来过滤过于简单的局面。
-// 数据结构：board.Data() 返回 vector<vector<int>>；范围 for（const auto&）只读遍历，不复制元素。
+// 功能：检查有没有只剩 1 颗球的管；范围 for 只读遍历 vector，不复制元素。
 bool HasSingleBallTube(const Board& board) {
     for (const auto& tube : board.Data()) {
         if (tube.size() == 1) return true;
@@ -128,8 +128,7 @@ bool HasSingleBallTube(const Board& board) {
     return false;
 }
 
-// 统计含有多种颜色的试管数量，用来保证局面足够混合。
-// std::any_of：算法函数判断容器里是否存在异色球，代替手写循环。
+// 功能：统计混合管数量；std::any_of 判断容器里是否存在异色球。
 int CountMixedTubes(const Board& board) {
     int mixed = 0;
     for (const auto& tube : board.Data()) {
@@ -144,10 +143,9 @@ int CountMixedTubes(const Board& board) {
 
 } // namespace
 
-// switch + 聚合初始化 {5, 1, 260}：依次对应 colors、emptyTubes、scrambleSteps。
+// 功能：按难度返回配置；聚合初始化 {5,1,260} 依次填三个成员。
 LevelConfig GetLevelConfig(Difficulty difficulty) {
-    // 三档都保留 1 根空管；颜色越多，可用缓冲相对越紧张，难度越大。
-    // 简单：5 色 + 1 空管 = 6 管；中等：6 色 + 1 空管 = 7 管；困难：8 色 + 1 空管 = 9 管。
+    // 三档都保留 1 根空管，颜色越多越难。
     switch (difficulty) {
     case Difficulty::Simple:
         return {5, 1, 260};
@@ -161,7 +159,7 @@ LevelConfig GetLevelConfig(Difficulty difficulty) {
 
 // std::wstring：宽字符字符串，可以存放中文难度名。
 std::wstring DifficultyName(Difficulty difficulty) {
-    // 按钮上只显示难度名称，不显示试管总数。
+    // 按钮上显示难度名称
     switch (difficulty) {
     case Difficulty::Simple:
         return L"简单";
@@ -173,7 +171,7 @@ std::wstring DifficultyName(Difficulty difficulty) {
     }
 }
 
-// 生成思路：从有序局面做“逆向合法移动”，倒放这些操作就一定能通关。
+// 功能：生成保证有解的开局；算法：从有序局面执行逆向合法移动。
 Board CreateSolvableBoard(Difficulty difficulty, std::mt19937& rng) {
     const LevelConfig config = GetLevelConfig(difficulty);
 
@@ -218,58 +216,167 @@ Board CreateSolvableBoard(Difficulty difficulty, std::mt19937& rng) {
     return board;
 }
 
-// 功能：给出一步提示。算法：穷举所有 (起点,终点) 组合，按启发式评分选最高分。
-// 返回值用 vector<int> 存放 {from, to}；空 vector 表示当前没有可用走法。
-std::vector<int> FindHintMove(const Board& board) {
-    // 局部 struct：临时记录一个候选走法的起点、终点和分数。
-    struct Candidate {
-        int from = -1;
-        int to = -1;
-        int score = -100000;
-    };
+namespace {
 
-    Candidate best;
+// 功能：直接遍历 vector 判断棋盘是否整理完成。
+bool IsSolvedTubes(const Board::Tubes& tubes) {
+    for (const auto& tube : tubes) {
+        if (tube.empty()) continue;
+        if (static_cast<int>(tube.size()) != kBallCapacity) return false;
+        for (int color : tube) {
+            if (color != tube.front()) return false;
+        }
+    }
+    return true;
+}
 
-    for (int from = 0; from < board.TubeCount(); ++from) {
-        if (board.IsEmpty(from)) continue;
+// 功能：把棋盘归一化成可比较的字符串，便于状态去重。
+std::string MakeSearchKey(const Board::Tubes& tubes) {
+    std::vector<std::string> parts;
+    parts.reserve(tubes.size());
+    for (const auto& tube : tubes) {
+        std::string part;
+        part.reserve(tube.size());
+        for (int color : tube) {
+            part.push_back(static_cast<char>('0' + color));
+        }
+        parts.push_back(part);
+    }
+    std::sort(parts.begin(), parts.end()); // 排序后，试管顺序不同的相同局面得到同一个键
 
-        const auto& source = board.Data()[from];
-        const int color = source.back();
+    std::string key;
+    for (const auto& part : parts) {
+        key += part;
+        key.push_back('|');
+    }
+    return key;
+}
 
-        for (int to = 0; to < board.TubeCount(); ++to) {
-            if (!board.CanMove(from, to)) continue;
+// 功能：估算剩余步数下界，作为 A* 的启发值。
+int Heuristic(const Board::Tubes& tubes) {
+    int total = 0;
+    for (const auto& tube : tubes) {
+        if (tube.empty()) continue;
+        int counts[8] = {}; // 颜色编号 0~7 直接当数组下标统计频次
+        for (int color : tube) ++counts[color];
+        int biggest = 0;
+        for (int count : counts) biggest = std::max(biggest, count);
+        total += static_cast<int>(tube.size()) - biggest;
+    }
+    return total;
+}
 
-            const auto& target = board.Data()[to];
-            const bool sameColor = !target.empty() && target.back() == color;
+// A* 搜索中的一个节点：一个完整局面、已走步数 g、估算总分 f、唯一编号 id。
+struct SearchNode {
+    Board::Tubes tubes;
+    int g = 0;
+    int f = 0;
+    std::size_t id = 0;
+};
 
-            // 每次只移动 1 颗球；不同色也能放，但提示优先选同色合并。
-            // 条件表达式 ?:：sameColor 为真加 30 分，否则扣 6 分。
-            int score = 2 + (sameColor ? 30 : -6);
+// 小根堆：f 小的节点优先出队；f 相同时编号小的节点优先，保证结果稳定。
+struct NodeCompare {
+    bool operator()(const SearchNode& a, const SearchNode& b) const {
+        if (a.f != b.f) return a.f > b.f;
+        return a.id > b.id;
+    }
+};
 
-            if (source.size() == 1) {
-                score += 25; // 搬走最后一颗，能空出一根管
+// 记录父节点编号和走法，用节点编号还原路径，保证试管编号不混淆。
+struct ParentInfo {
+    bool hasParent = false;
+    std::size_t parentId = 0;
+    int from = -1;
+    int to = -1;
+};
+
+// 功能：把每个局面看作图节点、每步走法看作边，用加权 A* 搜索短通关路径。
+std::vector<int> SearchBestPath(const Board::Tubes& start, std::size_t maxStates) {
+    if (IsSolvedTubes(start)) return {};
+
+    constexpr int kWeight = 3; // f = g + 3 * h，放大启发值让搜索更聚焦
+    const std::string startKey = MakeSearchKey(start);
+
+    // 数据结构：优先队列（二叉堆）按 f 取最小节点；哈希表存父节点和已访问状态。
+    std::priority_queue<SearchNode, std::vector<SearchNode>, NodeCompare> queue;
+    std::unordered_map<std::size_t, ParentInfo> parents;
+    std::unordered_set<std::string> visited;
+
+    queue.push({start, 0, kWeight * Heuristic(start), 0});
+    visited.insert(startKey);
+    parents.emplace(0, ParentInfo{});
+
+    std::size_t explored = 0;
+    std::size_t nextId = 0;
+
+    while (!queue.empty() && explored < maxStates) {
+        const SearchNode node = queue.top();
+        queue.pop();
+        ++explored;
+
+        if (IsSolvedTubes(node.tubes)) {
+            // 用节点编号往回找父节点，得到起点到终点的完整走法。
+            std::vector<std::pair<int, int>> steps;
+            std::size_t current = node.id;
+            while (parents[current].hasParent) {
+                const ParentInfo info = parents[current];
+                steps.push_back({info.from, info.to});
+                current = info.parentId;
             }
 
-            if (target.size() + 1 == kBallCapacity) {
-                const bool completesSameColor = sameColor &&
-                    std::all_of(target.begin(), target.end(),
-                                [color](int value) { return value == color; });
-                score += completesSameColor ? 90 : (sameColor ? 35 : 0);
-            }
+            std::reverse(steps.begin(), steps.end()); // 按“步”反转，保持每步 from/to 不变
 
-            // 把单独一颗球搬到空管基本没有进展，尽量避免。
-            if (source.size() == 1 && target.empty()) {
-                score -= 50;
+            std::vector<int> path;
+            for (const auto& step : steps) {
+                path.push_back(step.first);
+                path.push_back(step.second);
             }
+            return path;
+        }
 
-            if (score > best.score) {
-                best = {from, to, score};
+        for (int from = 0; from < static_cast<int>(node.tubes.size()); ++from) {
+            if (node.tubes[from].empty()) continue;
+            const int color = node.tubes[from].back();
+
+            for (int to = 0; to < static_cast<int>(node.tubes.size()); ++to) {
+                // 目标管必须没满，否则这一步根本不合法。
+                if (to == from || node.tubes[to].size() >= kBallCapacity) continue;
+
+                Board::Tubes next = node.tubes;
+                next[from].pop_back();
+                next[to].push_back(color);
+
+                const std::string key = MakeSearchKey(next);
+                if (visited.find(key) != visited.end()) continue;
+                visited.insert(key);
+
+                const int g = node.g + 1;
+                const int h = Heuristic(next); // std::move 会搬走内容，所以先算启发值
+                const std::size_t id = ++nextId;
+                parents.emplace(id, ParentInfo{true, node.id, from, to});
+                queue.push({std::move(next), g, g + kWeight * h, id});
             }
         }
     }
+    return {};
+}
 
-    if (best.from < 0) return {};
-    return {best.from, best.to};
+} // namespace
+
+// 功能：返回完整通关路径；搜索只修改棋盘副本。
+std::vector<int> FindSolutionPath(const Board& board, std::size_t maxStates) {
+    std::vector<int> path = SearchBestPath(board.Data(), maxStates);
+
+    // 只接受合法的第一步。
+    if (path.size() >= 2 && !board.CanMove(path[0], path[1])) return {};
+    return path;
+}
+
+// 功能：返回通关路径的第一步。
+std::vector<int> FindHintMove(const Board& board) {
+    const std::vector<int> path = FindSolutionPath(board);
+    if (path.size() < 2) return {};
+    return {path[0], path[1]};
 }
 
 } // namespace BallSort
