@@ -158,7 +158,10 @@ void BallSortApp::DrawTubes(Graphics& g) {
     for (int i = 0; i < static_cast<int>(m_tubeRects.size()); ++i) {
         const bool selected = i == m_selected;
         const bool hovered = i == m_hoverTube;
-        const bool validTarget = m_selected >= 0 && i != m_selected && m_board.CanMove(m_selected, i);
+        // 提示时只让提示目标管显示绿色；普通选球时才高亮所有合法目标。
+        const bool validTarget = hintAlive
+            ? (i == m_hintTo)
+            : (m_selected >= 0 && i != m_selected && m_board.CanMove(m_selected, i));
         const bool hintSource = hintAlive && i == m_hintFrom;
         const bool hintTarget = hintAlive && i == m_hintTo;
         DrawTube(g, i, selected, validTarget, hovered, hintSource, hintTarget);
@@ -177,18 +180,20 @@ void BallSortApp::DrawTubes(Graphics& g) {
 
         GraphicsPath arrowPath;
         arrowPath.AddBezier(start, control1, control2, end); // 三次贝塞尔曲线
-        Pen arrowPen(Color(190, 255, 220, 130), 3.0f);
+        // 醒目的红色粗箭头，方便一眼看清这一步的起点和终点。
+        Pen arrowPen(Color(255, 255, 60, 60), 4.0f);
         g.DrawPath(&arrowPen, &arrowPath);
 
-        // <cmath> 的 atan2：由方向向量算出箭头角度。
+        // <cmath> 的 atan2：由方向向量算出箭头角度，再画实心三角箭头。
         const double angle = std::atan2(end.Y - control2.Y, end.X - control2.X);
-        const float head = 16.0f;
+        const float head = 20.0f;
         const PointF left(end.X - head * static_cast<float>(std::cos(angle - 0.45)),
                           end.Y - head * static_cast<float>(std::sin(angle - 0.45)));
         const PointF right(end.X - head * static_cast<float>(std::cos(angle + 0.45)),
                            end.Y - head * static_cast<float>(std::sin(angle + 0.45)));
-        g.DrawLine(&arrowPen, end, left);
-        g.DrawLine(&arrowPen, end, right);
+        const PointF triangle[] = {end, left, right};
+        SolidBrush headBrush(Color(255, 255, 60, 60));
+        g.FillPolygon(&headBrush, triangle, 3);
     }
 
     DrawDragAndAnimation(g);
