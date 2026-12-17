@@ -158,7 +158,7 @@ void BallSortApp::OnSize(int width, int height) {
 }
 
 // 功能：按窗口宽度给每根试管计算矩形位置。
-// 算法：先均匀分配间距；间距不足 12 像素时改为缩窄试管，最后整体居中。
+// 算法：先均匀分配间距；间距不足 12 像素时缩窄试管，最后整体居中。
 // 数据结构：vector<RectF> 保存所有试管的矩形，元素个数由当前难度决定。
 void BallSortApp::ComputeLayout() {
     const int count = std::max(1, m_board.TubeCount());
@@ -238,6 +238,7 @@ void BallSortApp::NewGame(BallSort::Difficulty difficulty) {
     m_board = BallSort::CreateSolvableBoard(difficulty, m_rng);
     m_initialBoard = m_board.Data();
     m_undoStack.clear();
+    m_hintPlan.clear();
 
     m_moves = 0;
     m_won = false;
@@ -260,6 +261,7 @@ void BallSortApp::NewGame(BallSort::Difficulty difficulty) {
 void BallSortApp::Restart() {
     m_board.Reset(m_initialBoard);
     m_undoStack.clear();
+    m_hintPlan.clear();
     m_moves = 0;
     m_won = false;
     m_selected = -1;
@@ -283,20 +285,26 @@ void BallSortApp::Undo() {
 
     m_selected = -1;
     m_hintFrom = m_hintTo = -1;
+    m_hintPlan.clear();
     m_animation.balls.clear();
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
-// 功能：调用规则层的启发式算法取一步提示，高亮约 3.2 秒并写出提示文字。
+// 功能：搜索一条完整通关路径，逐步给出下一步提示并高亮约 3.2 秒。
 void BallSortApp::Hint() {
     if (m_won) return;
 
-    const std::vector<int> hint = BallSort::FindHintMove(m_board);
-    if (hint.size() != 2) {
-        m_status = L"暂时没有明显的好走法，试试撤销几步。";
+    // 路径为空说明局面变过，需要重新搜索；已有路径则继续沿这条路径走。
+    if (m_hintPlan.size() < 2) {
+        m_hintPlan = BallSort::FindSolutionPath(m_board);
+    }
+
+    if (m_hintPlan.size() < 2) {
+        m_hintFrom = m_hintTo = -1;
+        m_status = L"当前局面找不到通关路径，试试撤销几步。";
     } else {
-        m_hintFrom = hint[0];
-        m_hintTo = hint[1];
+        m_hintFrom = m_hintPlan[0];
+        m_hintTo = m_hintPlan[1];
         m_hintUntil = GetTickCount64() + 3200;
         m_selected = m_hintFrom;
 
@@ -333,6 +341,13 @@ void BallSortApp::TryMove(int from, int to) {
     m_board.Move(from, to, performed);
     ++m_moves;
     m_status = L"已移动 " + std::to_wstring(performed.count) + L" 颗球。";
+
+    // 玩家走对提示路径上的一步就消耗它；走别的步则路径失效，下次重新搜索。
+    if (m_hintPlan.size() >= 2 && m_hintPlan[0] == from && m_hintPlan[1] == to) {
+        m_hintPlan.erase(m_hintPlan.begin(), m_hintPlan.begin() + 2);
+    } else {
+        m_hintPlan.clear();
+    }
 
     // std::move：转移 vector 内容而不是复制（移动语义）。
     m_animation.balls = std::move(flying);
